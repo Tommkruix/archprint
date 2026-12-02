@@ -270,3 +270,33 @@ describe('loadCodebase: package.json imports', () => {
     expect(codebase.targetOf(codebase.files[0]!, '#lib/db')).toBe('lib/db.ts');
   });
 });
+
+describe('measureDeclared: Next.js route groups', () => {
+  let root: string;
+  let measure: (rule: DeclaredDefinition) => DeclaredMeasure;
+  beforeAll(() => {
+    root = mkdtempSync(path.join(tmpdir(), 'archprint-declared-groups-'));
+    writeTree(root, {
+      'package.json': JSON.stringify({ name: 'web', private: true }),
+      'app/(marketing)/page.tsx': "export const Page = fetch('/a');\n",
+      'app/(marketing)/components/hero.tsx': "export const Hero = fetch('/b');\n",
+      'app/marketing/page.tsx': "export const Other = fetch('/c');\n",
+    });
+    const codebase = loadCodebase(root);
+    measure = (rule) => measureDeclared(codebase, [rule])[0]!;
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  it('reads a route group in files and except as the folder of that name, as ESLint does', () => {
+    const result = measure({
+      template: 'forbid-usage',
+      files: ['app/(marketing)/**'],
+      except: ['app/(marketing)/components/**'],
+      usage: ['fetch'],
+    });
+    expect(result.scope).toEqual(['app/(marketing)/page.tsx']);
+    expect(result.violations.map((violation) => violation.file)).toEqual([
+      'app/(marketing)/page.tsx',
+    ]);
+  });
+});

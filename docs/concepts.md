@@ -159,7 +159,8 @@ Archprint never calls a model. The agent only turns prose into a template's para
 is computed from your code.
 
 **Templates.** Every template takes `files` (the files it covers) and an optional `except`, as minimatch globs
-(the syntax ESLint's `files` use; `dir/**` also matches `dir` itself) relative to the path you pass, normally
+(the syntax ESLint's `files` use; `dir/**` also matches `dir` itself, and parentheses outside `@(…)`, `!(…)`, `+(…)`,
+`*(…)` or `?(…)` are plain characters, so `app/(marketing)/**` names that route group) relative to the path you pass, normally
 the repository root, where the context files are. A glob cannot start with `!`; list what to leave out in
 `except`.
 

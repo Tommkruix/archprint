@@ -64,6 +64,29 @@ describe('files loaded by import.meta.glob and require.context', () => {
     expect(referrersOf(root, 'src/widgets/chart/legacy.ts')).toEqual([]);
   });
 
+  it('reads the folder a glob starts from as a path, so a route group in it matches itself', () => {
+    const root = repo({
+      'tsconfig.json': '{}',
+      'src/routes/(app)/index.ts':
+        "export const all = import.meta.glob(['./*.ts', './(a|b)/*.ts']);\n",
+      'src/routes/(app)/settings.ts': MODULE,
+      'src/routes/(app)/a/one.ts': MODULE,
+      'src/routes/(app)/c/three.ts': MODULE,
+      'src/routes/app/stray.ts': MODULE,
+      'src/routes/(app)/entry.ts': "export const top = import.meta.glob('/(x|y)/*.ts');\n",
+      'x/one.ts': MODULE,
+      'z/two.ts': MODULE,
+    });
+    expect(referrersOf(root, 'src/routes/(app)/settings.ts')).toEqual([
+      'src/routes/(app)/index.ts',
+    ]);
+    expect(referrersOf(root, 'src/routes/(app)/a/one.ts')).toEqual(['src/routes/(app)/index.ts']);
+    expect(referrersOf(root, 'src/routes/(app)/c/three.ts')).toEqual([]);
+    expect(referrersOf(root, 'src/routes/app/stray.ts')).toEqual([]);
+    expect(referrersOf(root, 'x/one.ts')).toEqual(['src/routes/(app)/entry.ts']);
+    expect(referrersOf(root, 'z/two.ts')).toEqual([]);
+  });
+
   it('starts an absolute pattern at the nearest Vite config folder, and an alias pattern at its tsconfig path', () => {
     const root = repo({
       'apps/web/tsconfig.json': JSON.stringify({
