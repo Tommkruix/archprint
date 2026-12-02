@@ -2,7 +2,7 @@
 set -eu
 
 DEMO_REPO=https://github.com/Tommkruix/archprint-demo.git
-DEMO_COMMIT=594efe732e80c45cc45a5e6633b44666a2d0e682
+DEMO_COMMIT=eebeda48519ddbd2d8ffda0d26c6d400ee9759c6
 
 DEMO_ASSETS=$(cd "$(dirname -- "$0")" && pwd)
 root=$(cd "$DEMO_ASSETS/../.." && pwd)
