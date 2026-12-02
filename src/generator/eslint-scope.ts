@@ -1,3 +1,5 @@
+import { literalGlob } from '../scanner/globs.js';
+
 const dirAndFile = (names: readonly string[]): string[] =>
   names.flatMap((name) => [`**/${name}/**`, `**/${name}.{ts,tsx}`]);
 
@@ -18,16 +20,7 @@ const atAppRoot = (appPath: string): boolean => appPath === '.' || appPath === '
 export const repoPath = (file: string, appPath: string): string =>
   atAppRoot(appPath) ? file : `${appPath}/${file}`;
 
-/**
- * A glob that matches exactly `file`, whose path may hold characters globs read as syntax: Next.js `[id]`,
- * `[...slug]`, `(group)` and `@slot` folders. Brackets escape them on every platform; braces and a leading `!`
- * have no bracket form, so they take a backslash, which ESLint 9 on Windows reads as a separator.
- */
-export const literalGlob = (file: string): string =>
-  file
-    .replace(/[*?[\]()+@]/g, '[$&]')
-    .replace(/[{}]/g, '\\$&')
-    .replace(/^!/, '\\!');
+export { literalGlob };
 
 /** Test files as globs: the test paths, and each file a test runner config names to run around the tests. */
 export const testGlobs = (setupFiles: readonly string[]): string[] => [

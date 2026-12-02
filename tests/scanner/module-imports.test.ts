@@ -114,6 +114,10 @@ describe('matchesGlob', () => {
       literalGlob('app/[id]/page.tsx'),
       literalGlob('app/(group)/[...slug]/page.tsx'),
       literalGlob('app/@modal/page.tsx'),
+      'app/(group)/**',
+      'app/(a|b)/page.tsx',
+      'src/(x)/*.ts',
+      'app/@(group|other)/**',
     ];
     const files = [
       'a.ts',
@@ -133,6 +137,12 @@ describe('matchesGlob', () => {
       'app/x/page.tsx',
       'app/(group)/[...slug]/page.tsx',
       'app/@modal/page.tsx',
+      'app/group/page.tsx',
+      'app/(a|b)/page.tsx',
+      'app/a/page.tsx',
+      'src/(x)/a.ts',
+      'src/x/a.ts',
+      'app/other/x.ts',
     ];
     const disagreements = globs.flatMap((glob) =>
       files

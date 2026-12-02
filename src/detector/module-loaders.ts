@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
+import picomatch from 'picomatch';
 import type { ModuleLoader } from '../scanner/file-walker.js';
-import { matchesGlob } from '../scanner/globs.js';
+import { literalGlob, matchesViteGlob } from '../scanner/globs.js';
 import { VITE_CONFIG_NAMES } from '../scanner/vite-config.js';
 import { type LayerAlias, resolveImportPath } from './layer-paths.js';
 
@@ -77,8 +78,16 @@ function globTargets(
   const origin = patternOrigin(from, loader.base, aliases, viteRoot);
   if (origin === null) return [];
   const { patterns } = loader;
-  const resolve = (pattern: string): string | null =>
-    fromRoot(pattern.startsWith('.') ? origin : from, pattern, aliases, viteRoot);
+  // Only the part from the first glob character on is a pattern: the folder in front of it is a path, so a route
+  // group such as `(app)` in it must match itself, as it does when Vite globs from that folder.
+  const resolve = (pattern: string): string | null => {
+    const resolved = fromRoot(pattern.startsWith('.') ? origin : from, pattern, aliases, viteRoot);
+    if (resolved === null) return null;
+    const { glob } = picomatch.scan(pattern);
+    if (glob === '') return literalGlob(resolved);
+    if (!resolved.endsWith(glob)) return resolved;
+    return literalGlob(resolved.slice(0, -glob.length)) + glob;
+  };
   const included = patterns.filter((pattern) => !pattern.startsWith('!')).map(resolve);
   const excluded = patterns
     .filter((pattern) => pattern.startsWith('!'))
@@ -87,8 +96,8 @@ function globTargets(
   const ignores = excluded.filter((glob): glob is string => glob !== null);
   return files.filter(
     (file) =>
-      globs.some((glob) => matchesGlob(file, glob)) &&
-      !ignores.some((glob) => matchesGlob(file, glob)),
+      globs.some((glob) => matchesViteGlob(file, glob)) &&
+      !ignores.some((glob) => matchesViteGlob(file, glob)),
   );
 }
 
