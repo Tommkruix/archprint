@@ -20,6 +20,7 @@ import {
 } from './report.js';
 import { findRule, ruleNames } from './rule-ref.js';
 import { buildRecommendations, detectStack } from './recommend.js';
+import { renderAppsTable, renderShortReport } from './short-report.js';
 import { summarizeRules, toScanSummary } from './summary.js';
 import { ARCHPRINT_DIR, FAMILY_NAMES, emitOne } from './generate.js';
 import { writeLayout } from './layout.js';
@@ -254,7 +255,8 @@ export function buildProgram(version = readVersion()): Command {
     .argument('[path]', 'app directory (contains tsconfig.json)', '.')
     .option('--deep', 'resolve imports through barrels/aliases (slower, more accurate)')
     .option('--json', 'emit a machine-readable JSON summary instead of the human report')
-    .action((input: string, options: { deep?: boolean; json?: boolean }) => {
+    .option('--full', 'print the full report: every rule with its evidence, for every app')
+    .action((input: string, options: { deep?: boolean; json?: boolean; full?: boolean }) => {
       const root = path.resolve(input);
       const appDirs = discoverAppDirs(root);
       if (appDirs.length === 0) {
@@ -269,6 +271,24 @@ export function buildProgram(version = readVersion()): Command {
           ...toScanSummary(scanRepo(appDir, { deep: options.deep, references })),
         }));
         console.log(JSON.stringify({ archprintVersion: version, apps }, null, 2));
+        return;
+      }
+      if (!options.full) {
+        const apps = appDirs.map((appDir) => ({
+          app: displayPath(appDir, root),
+          argument: displayPath(appDir),
+          summary: toScanSummary(scanRepo(appDir, { deep: options.deep, references })),
+          enforcers: detectEnforcers(appDir),
+        }));
+        const report = { version, deep: options.deep === true };
+        console.log(
+          apps.length === 1
+            ? renderShortReport(apps[0]!, {
+                ...report,
+                setUp: readConfig(path.resolve(ARCHPRINT_DIR)) !== null,
+              })
+            : renderAppsTable(apps, displayPath(root), report),
+        );
         return;
       }
       const started = performance.now();
@@ -498,7 +518,7 @@ export function buildProgram(version = readVersion()): Command {
           console.log(`Kept ${kept.length} previously adopted rule(s): ${kept.join(', ')}.`);
         if (dropped.length > 0)
           console.log(
-            `Dropped ${dropped.length} previously adopted rule(s) the current scan no longer generates: ${dropped.join(', ')}. Review their evidence with 'archprint scan'.`,
+            `Dropped ${dropped.length} previously adopted rule(s) the current scan no longer generates: ${dropped.join(', ')}. Review their evidence with 'archprint scan --full'.`,
           );
         if (reset.length > 0)
           console.log(
@@ -541,7 +561,7 @@ export function buildProgram(version = readVersion()): Command {
         }
         if (heldStructuralAuto > 0) {
           console.log(
-            `Held ${heldStructuralAuto} structural rule(s) for review (layer / role / entry-purity / ui-data / server-client / ...): their inferred layers/roles can be wrong. Review with 'archprint scan', then pass --include-structural to emit them.`,
+            `Held ${heldStructuralAuto} structural rule(s) for review (layer / role / entry-purity / ui-data / server-client / ...): their inferred layers/roles can be wrong. Review with 'archprint scan --full', then pass --include-structural to emit them.`,
           );
         }
         if (options.fast) {

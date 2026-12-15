@@ -164,7 +164,7 @@ function inferredEntry(
   }
   return {
     status: 'no-match',
-    reason: `archprint finds no rule "${sentence.rule}" here; archprint scan lists the ones it finds`,
+    reason: `archprint finds no rule "${sentence.rule}" here; archprint scan --full lists the ones it finds`,
   };
 }
 
