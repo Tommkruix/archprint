@@ -7,12 +7,12 @@
     "url": "https://github.com/Tommkruix/archprint",
     "source": "github"
   },
-  "version": "0.20.3",
+  "version": "0.21.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "archprint",
-      "version": "0.20.3",
+      "version": "0.21.0",
       "transport": {
         "type": "stdio"
       },
