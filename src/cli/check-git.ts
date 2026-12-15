@@ -165,7 +165,9 @@ export function checkoutBase(root: string, commit: string, appRelative: string):
   const env = { ...gitEnv(), GIT_INDEX_FILE: path.join(parent, 'index') };
   try {
     git(root, ['read-tree', commit], env);
-    git(root, ['checkout-index', '--all', `--prefix=${snapshot}/`], env);
+    // On a case-insensitive filesystem, --force lets paths that differ only in case replace one
+    // another, as git checkout does.
+    git(root, ['checkout-index', '--all', '--force', `--prefix=${snapshot}/`], env);
   } catch (error) {
     dispose();
     throw error;
