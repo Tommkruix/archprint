@@ -33,6 +33,17 @@ const run = (args: string[]): Promise<unknown> =>
 
 const REAL_GIT_TIMEOUT_MS = 120_000;
 
+/** Whether the temp directory, where `check` snapshots the base, folds paths that differ only in case. */
+function caseInsensitiveTmpdir(): boolean {
+  const probe = mkdtempSync(path.join(tmpdir(), 'archprint-case-'));
+  try {
+    writeFileSync(path.join(probe, 'probe'), '');
+    return existsSync(path.join(probe, 'PROBE'));
+  } finally {
+    rmSync(probe, { recursive: true, force: true });
+  }
+}
+
 describe('archprint check against real git history', { timeout: REAL_GIT_TIMEOUT_MS }, () => {
   let cwd: string;
   let repo: string;
@@ -327,6 +338,34 @@ describe('archprint check against real git history', { timeout: REAL_GIT_TIMEOUT
     base.dispose();
     expect(existsSync(base.root)).toBe(false);
   });
+
+  it.runIf(caseInsensitiveTmpdir())(
+    'snapshots a base whose paths differ only in case as git checkout leaves it',
+    () => {
+      for (const [name, content] of [
+        ['Card.module.css', '.upper {}\n'],
+        ['card.module.css', '.lower {}\n'],
+      ] as const) {
+        const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], {
+          cwd: repo,
+          env: gitEnv(),
+          input: content,
+          encoding: 'utf8',
+        }).trim();
+        git('update-index', '--add', '--cacheinfo', `100644,${blob},${app}/${name}`);
+      }
+      git('commit', '-qm', 'two styles that differ only in case');
+      git('reset', '-q', '--hard');
+      const styles = (root: string): string[][] =>
+        readdirSync(path.join(root, app))
+          .filter((name) => /^card\./i.test(name))
+          .map((name) => [name, readFileSync(path.join(root, app, name), 'utf8')]);
+      const base = checkoutBase(repo, git('rev-parse', 'HEAD').trim(), app);
+      expect(styles(base.root)).toEqual(styles(repo));
+      expect(styles(base.root)).toHaveLength(1);
+      base.dispose();
+    },
+  );
 
   it("reads the base commit without running the repository's git hooks or touching .git", async () => {
     const marker = path.join(repo, 'hook-ran');
