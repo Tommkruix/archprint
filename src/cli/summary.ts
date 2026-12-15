@@ -1,6 +1,6 @@
 import type { GateResult, GenerationStatus } from '../detector/confidence-gate.js';
 import type { FamilyKey } from '../detector/family-maturity.js';
-import { autoTier, type AutoTier } from './recommend.js';
+import { adoptionTier, type AutoTier } from './recommend.js';
 import type { ScanResult } from './scan.js';
 import { NO_CYCLES_RULE } from './adopted-rules.js';
 import { importPair } from '../generator/eslint-app-emitter.js';
@@ -204,7 +204,7 @@ export function summarizeRules(
       label,
       statement,
       status: gate.status,
-      adoption: gate.status === 'AUTO' ? autoTier(family) : 'review',
+      adoption: gate.status === 'AUTO' ? adoptionTier(family, scan) : 'review',
       observedConformance: gate.observedConformance,
       confidenceFloor: gate.conditions.confidence.value,
       observations: gate.observations,

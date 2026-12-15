@@ -118,10 +118,10 @@ also accept the root and cover every app, while `init` and `generate` work on on
 `apps/web`); at a root with several apps they stop, list the apps, and ask you to rerun with one.
 
 ```bash
-# 1. See the rules your code already follows, with the evidence. Changes nothing.
+# 1. See the rules your code already follows and which of them it can enforce now. Changes nothing.
 npx archprint scan .
 
-# 2. Ask why one rule is trusted (use a rule label from the scan)
+# 2. Ask why one rule is trusted (use a rule id from the scan)
 npx archprint explain AP-001 .
 
 # 3. Set up enforcement for the rules your code already follows cleanly,
@@ -552,8 +552,10 @@ reachability) and knip (dead code); rather than compete, it writes the rules it 
 - **`archprint init [path]`**: zero-config setup. Detects the stack, enforces the rules the code already follows,
   writes `.archprint/`, and lists every file it wrote or changed. Options: `--readme` (also add a managed section
   to `README.md`), `--expand`, `--include-structural`, `--out <dir>`, `--fast`, `--force`.
-- **`archprint scan [path]`**: reports the rules the repo already follows, with evidence. Changes nothing.
-  `--deep` resolves through barrels and aliases.
+- **`archprint scan [path]`**: reports the rules the repo already follows. Changes nothing. By default it prints a
+  short summary: the rules it can enforce now, with their evidence, and a count of the rest; at a monorepo root, one
+  row per app. `--full` prints every rule with its evidence, `--json` the same as JSON, and `--deep` resolves
+  through barrels and aliases.
 - **`archprint explain <rule> [path]`**: shows the evidence behind one rule, named by its id, label or ESLint name
   (`AP-002`, `no-lib-to-app`, `"lib !-> app"`, `archprint/no-lib-to-app`): its gate, the files that break it, and how
   to adopt it. For the forbidden-import (AP-) rules it adds a codeframe per exception, how to fix, and when not to
@@ -588,40 +590,44 @@ reachability) and knip (dead code); rather than compete, it writes the rules it 
   that scans a public repo by URL (`scan`, `recommend`, and `explain`).
 
 `scan --json`, `recommend --json` and `check --format json` emit stable, version-keyed JSON for scripting; `scan
---json` lists every dead-code file in each app's `deadCode` (`orphans`, `importedOnlyByTests` and `shipped`), where the text
-report shows the first 8. Exit
+--json` lists every dead-code file in each app's `deadCode` (`orphans`, `importedOnlyByTests` and `shipped`), where `scan
+--full` shows the first 8. Exit
 codes are the contract: `0` on success, `1` on error (for `check`: new violations with `--fail-on new`), `2` for a
 `check` that could not run because of the CI setup.
 
 ## Example on a real repo
 
 A real scan of [inbox-zero](https://github.com/elie222/inbox-zero) (`apps/web` at commit `11281be`, 2,232 TypeScript
-files), trimmed to the first rules of each section:
+files), without the first line, which names the version, and the last, which notes the fast scan:
 
 ```
-Scanned 2,232 TypeScript files
-Workspace aliases: 18 resolved
+Enforceable now (3)
+  AP-002          A request handler must not import UI components  (216/217 files, 1 existing exception)
+  test-isolation  Test isolation  (1,651/1,651 files)
+  import-style    Import style (aliases over deep relatives)  (154/156 files, 2 existing exceptions)
+Followed, no rule written yet (1): Circular dependencies
+Held for review (7): Layer boundaries 3, Dependency hygiene (no build/impl internals), Dependency declaration (no phantom deps), Entry purity, Server / client boundary
+Short of the confidence gate: 12 rules
+Next: archprint init apps/web enforces these; archprint explain <id> apps/web shows one rule; archprint scan apps/web --full shows all the evidence.
+```
 
-GENERATED RULES
-  AP-002  no-ui-layer-in-server-entry      confidence 97%
-          A request handler must not import UI components.
-          Evidence: 216 of 217 files it applies to follow it (99.5%)
-          Exceptions: 1
+The three enforceable rules are the ones `init` writes. Only 3 of 1,651 files are in an import cycle, so the code
+follows the cycle rule, but `init` writes no rule for it until those cycles are fixed. The rules held for review are inferred from folder
+structure and need a human decision, and the rules short of the confidence gate do not have enough evidence yet.
+Every number is measured from the import graph, not estimated. `scan apps/web --full` prints each rule's evidence,
+for example the first two layer boundaries:
 
+```
 LAYER BOUNDARIES (review before enforcing)
   utils !-> app  layer boundary   confidence 99%
           Evidence: 650/653 utils files conform (99.5%); 451 app file(s) depend on utils
           Exceptions: 3
+          Transitive leak: utils reaches app through another layer (needs a reachability rule).
   utils !-> components  layer boundary   confidence 99%
           Evidence: 650/653 utils files conform (99.5%); 160 components file(s) depend on utils
           Exceptions: 3
-  hooks !-> app  layer boundary   confidence 94%
-          Evidence: 65/65 hooks files conform (100%); 121 app file(s) depend on hooks
+          Transitive leak: utils reaches components through another layer (needs a reachability rule).
 ```
-
-`AP-002` is a mechanical family, so it auto-generates as enforcement. The layer boundaries are inferred, so they
-are shown for review, not written as enforcement unless you pass `--include-structural`. Every number is measured
-from the import graph, not estimated.
 
 ### Adopt the layer boundaries you agree with
 
@@ -630,10 +636,10 @@ evidence, adopt the boundaries you agree with by id: `utils !-> app` becomes the
 
 ```bash
 # 1. Read the boundaries and their evidence
-archprint scan apps/web
+archprint scan apps/web --full
 
 # 2. Write the rules you chose: AP-002 plus two of the boundaries above
-archprint generate apps/web --include-structural --rules AP-002,no-utils-to-app,no-hooks-to-app
+archprint generate apps/web --include-structural --rules AP-002,no-utils-to-app,no-utils-to-components
 
 # 3. Reference the generated rules from your ESLint config (once)
 archprint wire

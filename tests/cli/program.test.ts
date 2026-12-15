@@ -64,15 +64,15 @@ describe('cli program', () => {
     expect(readVersion()).toMatch(/^\d+\.\d+\.\d+/);
   });
 
-  it('scan reports generated rules (fast, with footer)', async () => {
-    await run(['scan', auto]);
+  it('scan --full reports generated rules (fast, with footer)', async () => {
+    await run(['scan', auto, '--full']);
     expect(output()).toContain('Archprint v9.9.9');
     expect(output()).toContain('GENERATED RULES');
     expect(output()).toContain('fast scan at the specifier level');
   });
 
-  it('scan --deep produces the report without the fast-mode footer', async () => {
-    await run(['scan', auto, '--deep']);
+  it('scan --full --deep produces the report without the fast-mode footer', async () => {
+    await run(['scan', auto, '--deep', '--full']);
     expect(output()).toContain('GENERATED RULES');
     expect(output()).not.toContain('fast scan at the specifier level');
   });
@@ -89,7 +89,7 @@ describe('cli program', () => {
     expect(parsed.apps[0]!.rules.every((rule) => rule.status !== 'REJECT')).toBe(true);
   });
 
-  it('scan --json lists every dead-code file, where the text report shows the first 8', async () => {
+  it('scan --json lists every dead-code file, where the full report shows the first 8', async () => {
     const app = mkdtempSync(path.join(tmpdir(), 'archprint-dead-'));
     const names = Array.from({ length: 10 }, (_, index) => `m${index}`);
     writeFileSync(path.join(app, 'tsconfig.json'), '{}\n');
@@ -103,7 +103,7 @@ describe('cli program', () => {
       );
     }
     try {
-      await run(['scan', app]);
+      await run(['scan', app, '--full']);
       expect(output()).toContain('... and 2 more (scan --json lists all)');
       logSpy.mockClear();
       await run(['scan', app, '--json']);
@@ -539,11 +539,112 @@ describe('cli program', () => {
     );
   });
 
-  it('scan of a multi-app root reports every app and a summary footer', async () => {
-    await run(['scan', multiApp]);
+  it('scan --full of a multi-app root reports every app and a summary footer', async () => {
+    await run(['scan', multiApp, '--full']);
     expect(output()).toContain('### app-a');
     expect(output()).toContain('### app-b');
     expect(output()).toContain('Scanned 2 app directories');
+  });
+
+  it('scan prints the short report by default: enforceable rules with evidence, counts for the rest', async () => {
+    await run(['scan', auto]);
+    expect(output()).toContain('Enforceable now (4)');
+    expect(output()).toMatch(
+      /^ {2}AP-001 +A request handler must not import the database client directly {2}\(45\/45 files\)$/m,
+    );
+    expect(output()).toContain('Held for review (1): Entry purity');
+    expect(output()).toContain(`Next: archprint init ${auto} enforces these`);
+    expect(output()).not.toContain('GENERATED RULES');
+  });
+
+  it('scan says when nothing is enforceable yet and points only at the full report', async () => {
+    await run(['scan', reject]);
+    expect(output()).toContain('Nothing enforceable yet.');
+    expect(output()).toContain(`Next: archprint scan ${reject} --full shows all the evidence.`);
+    expect(output()).not.toContain('archprint init');
+  });
+
+  it('scan of a multi-app root prints one row per app by default', async () => {
+    await run(['scan', multiApp]);
+    expect(output()).toContain('2 apps, 2 TypeScript files');
+    expect(output()).toMatch(/^app-a +1 +0 +0 +0 +2$/m);
+    expect(output()).toMatch(/^app-b +1 +0 +0 +0 +2$/m);
+    expect(output()).not.toContain('### app-a');
+  });
+
+  it.each([
+    ['public-api-auto', 'with dependency-cruiser', (): void => {}],
+    [
+      'public-api-auto',
+      'without dependency-cruiser',
+      (app: string): void => rmSync(path.join(app, '.dependency-cruiser.json')),
+    ],
+    [
+      'console-isolation-auto',
+      'with dependency-cruiser and no eslint',
+      (app: string): void => writeFileSync(path.join(app, '.dependency-cruiser.json'), '{}\n'),
+    ],
+    ['cli-auto', 'as it is', (): void => {}],
+  ])(
+    'scan lists as enforceable exactly the rules init writes: %s %s',
+    async (name, _setup, prepare) => {
+      const app = path.join(tmp, 'app');
+      cpSync(fixture(name), app, { recursive: true });
+      prepare(app);
+      await run(['scan', app]);
+      const listed = [...output().matchAll(/^ {2}(\S+) /gm)].map((match) => match[1]);
+      await run(['init', app, '--out', out]);
+      const config = JSON.parse(readFileSync(path.join(out, 'config.json'), 'utf8')) as {
+        rules: { id: string }[];
+      };
+      expect(listed.length).toBeGreaterThan(0);
+      expect(listed.sort()).toEqual(config.rules.map((rule) => rule.id).sort());
+    },
+  );
+
+  it('scan points at generate instead of init once the repo is set up', async () => {
+    const app = path.join(tmp, 'app');
+    cpSync(auto, app, { recursive: true });
+    await run(['init', app]);
+    logSpy.mockClear();
+    await run(['scan', app]);
+    expect(output()).toMatch(/^Next: archprint generate \S*app enforces these;/m);
+  });
+
+  it('reports a cycle the gate tolerates as followed without a rule, as init does', async () => {
+    const app = mkdtempSync(path.join(tmpdir(), 'archprint-cycle-'));
+    writeFileSync(path.join(app, 'tsconfig.json'), '{}\n');
+    mkdirSync(path.join(app, 'src'));
+    for (let index = 0; index < 200; index++)
+      writeFileSync(path.join(app, 'src', `m${index}.ts`), `export const m${index} = ${index};\n`);
+    writeFileSync(
+      path.join(app, 'src', 'a.ts'),
+      "import { b } from './b';\nexport const a = () => b;\n",
+    );
+    writeFileSync(
+      path.join(app, 'src', 'b.ts'),
+      "import { a } from './a';\nexport const b = () => a;\n",
+    );
+    try {
+      await run(['scan', app, '--json']);
+      const { rules } = (
+        JSON.parse(output()) as {
+          apps: { rules: { family: string; status: string; adoption: string }[] }[];
+        }
+      ).apps[0]!;
+      expect(rules.find((rule) => rule.family === 'cycles')).toMatchObject({
+        status: 'AUTO',
+        adoption: 'report-only',
+      });
+      logSpy.mockClear();
+      await run(['scan', app]);
+      expect(output()).toContain('Followed, no rule written yet (1): Circular dependencies');
+      logSpy.mockClear();
+      await run(['explain', 'no-cycles', app]);
+      expect(output()).toContain('no rule is written while the code still breaks it');
+    } finally {
+      rmSync(app, { recursive: true, force: true });
+    }
   });
 
   it('recommend prints a rule set for the repo and its stack', async () => {
