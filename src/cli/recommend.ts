@@ -46,16 +46,27 @@ export function autoTier(key: FamilyKey): AutoTier {
   return FAMILY_TOOL[key] === 'none' ? 'report-only' : 'enforce';
 }
 
+/** The linter a family's rule is written for when the repo does not have it, or null when it can be written. */
+export function missingEnforcer(
+  key: FamilyKey,
+  enforcers: InstalledEnforcers,
+): 'eslint' | 'dependency-cruiser' | null {
+  const tool = FAMILY_TOOL[key];
+  if (tool === 'eslint') return enforcers.eslint || !enforcers.dependencyCruiser ? null : tool;
+  if (tool === 'dependency-cruiser') return enforcers.dependencyCruiser ? null : tool;
+  return null;
+}
+
 export function resolveEnforcer(key: FamilyKey, enforcers: InstalledEnforcers): string {
   const depcruise = enforcers.dependencyCruiser;
   const eslint = enforcers.eslint || !enforcers.dependencyCruiser;
+  const missing = missingEnforcer(key, enforcers);
   switch (FAMILY_TOOL[key]) {
     case 'none':
       return '';
     case 'eslint':
-      return eslint ? 'eslint' : 'needs eslint';
     case 'dependency-cruiser':
-      return depcruise ? 'dependency-cruiser' : 'needs dependency-cruiser';
+      return missing === null ? FAMILY_TOOL[key] : `needs ${missing}`;
     case 'eslint-or-depcruise':
       return eslint ? 'eslint' : 'dependency-cruiser';
     case 'check':
@@ -181,6 +192,21 @@ const FAMILIES: readonly Family[] = [
   },
 ];
 
+const FAMILY_BY_KEY: ReadonlyMap<FamilyKey, Family> = new Map(
+  FAMILIES.map((family) => [family.key, family]),
+);
+
+/** The family's name as `init` and `scan` print it. */
+export const familyTitle = (key: FamilyKey): string => FAMILY_BY_KEY.get(key)?.title ?? key;
+
+/** How a family that clears the gate is adopted in this scan: enforced, followed without a rule, or held for review. */
+export function adoptionTier(key: FamilyKey, scan: ScanResult): AutoTier {
+  const tier = autoTier(key);
+  return tier === 'enforce' && FAMILY_BY_KEY.get(key)?.adoptable?.(scan) === false
+    ? 'report-only'
+    : tier;
+}
+
 const DEP_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
 
 function collectDeps(packageJsonPath: string, into: Set<string>): void {
@@ -261,9 +287,7 @@ export function buildRecommendations(
   const adopt: Recommendation[] = [];
   for (const family of FAMILIES) {
     const status = family.status(scan);
-    const baseTier = autoTier(family.key);
-    const tier =
-      baseTier === 'enforce' && family.adoptable?.(scan) === false ? 'report-only' : baseTier;
+    const tier = adoptionTier(family.key, scan);
     const entry: Recommendation = {
       title: family.title,
       rate: adoptionRate(family.title, stack),

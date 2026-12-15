@@ -14,16 +14,8 @@ import { FAMILY_STATEMENTS, statementText } from './rule-statements.js';
 import type { GenerationStatus } from '../detector/confidence-gate.js';
 import type { RuleSummary } from './summary.js';
 import type { AdoptedRule } from './adopted-rules.js';
-
-const enabled = !process.env.NO_COLOR && process.stdout.isTTY;
-const paint =
-  (code: string) =>
-  (text: string): string =>
-    enabled ? `\x1b[${code}m${text}\x1b[0m` : text;
-const bold = paint('1');
-const dim = paint('2');
-const green = paint('32');
-const yellow = paint('33');
+import { formatCount } from './format-count.js';
+import { bold, dim, green, yellow } from './paint.js';
 
 function patternLines(pattern: ScannedPattern): string[] {
   const { config, result } = pattern;
@@ -136,7 +128,7 @@ export function renderReport(
 
   const lines = [
     bold(`Archprint v${version}`),
-    `Scanned ${scan.fileCount.toLocaleString()} TypeScript files${took}`,
+    `Scanned ${formatCount(scan.fileCount)} TypeScript files${took}`,
     `Workspace aliases: ${scan.aliasCount} resolved`,
     '',
   ];
@@ -511,6 +503,8 @@ function enforceHint(id: string, status: GenerationStatus): string {
 function ruleEnforceHint(rule: RuleSummary): string {
   if (rule.status !== 'AUTO')
     return 'this rule does not meet the confidence gate, so there is nothing to enforce yet.';
+  if (rule.adoption === 'report-only')
+    return `no rule is written while the code still breaks it; fix the exceptions above, then: archprint generate --rules ${rule.id}`;
   const structural = rule.adoption === 'review' ? ' --include-structural' : '';
   return `archprint generate${structural} --rules ${rule.id}  (adds it to the rules in .archprint/)`;
 }
@@ -601,7 +595,7 @@ export function renderAdoptionBody(rec: Recommendations, rules: readonly Adopted
     ),
     ...adoptionSection(
       'Held for review',
-      'Close, but the evidence is thin or the inference could be wrong. Review with `archprint scan` before enforcing.',
+      'Close, but the evidence is thin or the inference could be wrong. Review with `archprint scan --full` before enforcing.',
       rec.review.map(adoptionItem),
     ),
   ]
@@ -615,7 +609,7 @@ export function renderRecommendations(rec: Recommendations, version: string): st
   const lines = [
     bold(`Archprint v${version}  recommendations`),
     `Detected stack: ${rec.stack.length > 0 ? rec.stack.join(', ') : 'none detected'}`,
-    dim(`Evidence: ${rec.evidence.apps.toLocaleString()} apps (census ${rec.evidence.asOf})`),
+    dim(`Evidence: ${formatCount(rec.evidence.apps)} apps (census ${rec.evidence.asOf})`),
     '',
   ];
   if (rec.enforceNow.length > 0) {
@@ -662,9 +656,7 @@ export function renderInit(
   const lines = [
     bold(`Archprint v${version}  initialized`),
     `Detected stack: ${manifest.stack.length > 0 ? manifest.stack.join(', ') : 'none detected'}`,
-    dim(
-      `Evidence: ${manifest.evidence.apps.toLocaleString()} apps (census ${manifest.evidence.asOf})`,
-    ),
+    dim(`Evidence: ${formatCount(manifest.evidence.apps)} apps (census ${manifest.evidence.asOf})`),
     '',
   ];
   if (writtenCount > 0) {
@@ -701,6 +693,6 @@ export function renderInit(
       dim('linter.'),
     );
   }
-  lines.push(dim("Re-run 'archprint scan' any time to see the evidence."));
+  lines.push(dim("Run 'archprint scan --full' any time to see the evidence."));
   return lines.join('\n');
 }

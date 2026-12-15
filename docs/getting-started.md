@@ -108,8 +108,8 @@ archprint eject     # removes the generated files and every wired reference, res
 If you would rather inspect before you enforce:
 
 ```bash
-# See the rules your repo already follows, with the evidence
-archprint scan apps/web
+# See the rules your repo already follows; --full adds the evidence for every rule
+archprint scan apps/web --full
 
 # Drill into one rule: gate breakdown, offending lines, how to fix, when not to use it
 archprint explain AP-002 apps/web
@@ -286,7 +286,7 @@ change.` The files a freeze rule (`forbid-file`) keeps as they are are not debt,
 
 `scan --json` and `recommend --json` also emit stable, version-keyed JSON for scripting, with exit code `0` on
 success and `1` on error. `scan --json` lists every dead-code file in each app's `deadCode` (`orphans`,
-`importedOnlyByTests` and `shipped`), where the text report shows the first 8.
+`importedOnlyByTests` and `shipped`), where `scan --full` shows the first 8.
 
 ## Use with AI agents (MCP)
 

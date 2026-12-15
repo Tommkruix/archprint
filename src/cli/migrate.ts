@@ -232,10 +232,10 @@ function emitMismatch(
   cwd: string,
 ): string | null {
   if (plan.eslintEdit && !willEmitEslint) {
-    return `${path.relative(cwd, plan.eslintEdit.path)} references archprint, but this repo no longer produces ESLint rules under the current defaults (structural families are held for review). Review with 'archprint scan', or run 'archprint eject' on the old layout, before migrating.`;
+    return `${path.relative(cwd, plan.eslintEdit.path)} references archprint, but this repo no longer produces ESLint rules under the current defaults (structural families are held for review). Review with 'archprint scan --full', or run 'archprint eject' on the old layout, before migrating.`;
   }
   if (plan.depcruiseEdit && !willEmitDepcruise) {
-    return `${path.relative(cwd, plan.depcruiseEdit.path)} references archprint, but this repo no longer produces dependency-cruiser rules under the current defaults (structural families are held for review). Review with 'archprint scan', or run 'archprint eject' on the old layout, before migrating.`;
+    return `${path.relative(cwd, plan.depcruiseEdit.path)} references archprint, but this repo no longer produces dependency-cruiser rules under the current defaults (structural families are held for review). Review with 'archprint scan --full', or run 'archprint eject' on the old layout, before migrating.`;
   }
   return null;
 }
