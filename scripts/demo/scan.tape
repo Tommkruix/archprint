@@ -1,6 +1,7 @@
 Output docs/public/demo/scan.gif
 Source scripts/demo/settings.tape
-Set Height 880
+Set Width 1400
+Set Height 340
 
 Hide
 Type `cd "$DEMO_DIR" && export PS1='$ ' && clear`
