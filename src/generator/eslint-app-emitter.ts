@@ -5,6 +5,7 @@ import {
   type LayerAlias,
   layerRootOf,
   matchingAliases,
+  packageSpecifierOf,
   resolveImportPath,
   resolveImportTarget,
 } from '../detector/layer-paths.js';
@@ -384,6 +385,7 @@ export function renderEslintAppRules(rules: EslintAppRules, outDir: string): Ren
           `const DECLARED_ROOTS = ${json(declared.roots)};`,
           aliasesFor.toString(),
           resolveImportTarget.toString(),
+          packageSpecifierOf.toString(),
           DECLARED_RUNTIME,
         ]),
     `const APP_MAKERS = { ${[...new Set(specs.map(({ make }) => make))].join(', ')} };`,

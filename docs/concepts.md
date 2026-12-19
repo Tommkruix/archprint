@@ -164,13 +164,13 @@ is computed from your code.
 the repository root, where the context files are. A glob cannot start with `!`; list what to leave out in
 `except`.
 
-| Template        | The sentence says                 | Parameters                                                                                                                  |
-| --------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `forbid-import` | these files must not import that  | `targets`: path globs, matched on the file an import resolves to; `packages`: specifier globs, each with optional `imports` |
-| `forbid-usage`  | these files must not use a global | `usage`: a global (`fetch`, `window`, `localStorage`) or a global and member (`process.env`)                                |
-| `forbid-file`   | no new file here                  | none: the files there today are recorded, and only a new one would break it                                                 |
-| `inferred`      | a rule archprint already finds    | `rule`: its id from `archprint scan`                                                                                        |
-| `none`          | something no template checks      | `reason`, for example a style rule a standard linter covers                                                                 |
+| Template        | The sentence says                 | Parameters                                                                                                                                                            |
+| --------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `forbid-import` | these files must not import that  | `targets`: path globs, matched on the file an import resolves to; `packages`: package name globs, matched however the import is spelled, each with optional `imports` |
+| `forbid-usage`  | these files must not use a global | `usage`: a global (`fetch`, `window`, `localStorage`) or a global and member (`process.env`)                                                                          |
+| `forbid-file`   | no new file here                  | none: the files there today are recorded, and only a new one would break it                                                                                           |
+| `inferred`      | a rule archprint already finds    | `rule`: its id from `archprint scan`                                                                                                                                  |
+| `none`          | something no template checks      | `reason`, for example a style rule a standard linter covers                                                                                                           |
 
 A mapping is `{ "rules": [ ... ] }`, one entry per sentence:
 
@@ -229,6 +229,14 @@ risk is a wrong mapping, not a coincidence. Some details:
   the same way and resolved to the first of the key's targets that is a source file; a nearer package.json without
   `imports` ends the lookup, as in Node.js. A tsconfig `paths` alias of the same name wins, as in TypeScript. Only
   `./` targets are followed, not a package name.
+- A `packages` glob is matched on the specifier as written, and also on the package name an import into a workspace
+  package stands for when it is spelled another way. A relative path or an alias into `packages/trpc` from another
+  package counts as `@acme/trpc` for the package's entry or folder, and as `@acme/trpc/<path inside the package>`
+  (without a `.ts` or `.js` style extension or a trailing `/index`) for any other file, so `@acme/trpc/**` catches
+  `../trpc/server/handler` too. A file belongs to the deepest package holding it, and a package's own files
+  importing each other by relative path or alias never count. The path inside the package is the file's real path,
+  not a name the package's `exports` gives it: where `exports` maps `./button` to `./src/button.tsx`, write the glob
+  for the whole package (`@acme/ui/**`) or use `targets`.
 - With `imports` names, a namespace import (`import * as cache`) and `export * from` count, as in ESLint's
   `no-restricted-imports`; an `import()` call and a bare `import 'x'` do not, since the names they take are unknown.
   A default import counts as the name `default`.

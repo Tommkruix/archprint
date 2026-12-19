@@ -20,6 +20,7 @@ const CLAUDE_MD = [
   '- The web app must not reach into packages/mcds directly.',
   '- Do not add new primitives to src/ui.',
   '- The web app must not use the mcds primitives.',
+  '- The web app must not depend on @acme/mcds.',
 ].join('\n');
 
 /** One app, with every way an import or a global read reaches a rule, and the cases neither side counts. */
@@ -150,6 +151,13 @@ const MAPPING = {
       targets: ['packages/mcds/src/primitives/**'],
     },
     {
+      template: 'forbid-import',
+      source: quote('The web app must not depend on @acme/mcds.'),
+      name: 'web-not-mcds-package',
+      files: ['apps/web/src/legacy.ts'],
+      packages: [{ name: '@acme/mcds/**' }],
+    },
+    {
       template: 'forbid-file',
       source: quote('Do not add new primitives to src/ui.'),
       name: 'freeze-ui',
@@ -178,8 +186,11 @@ const EXPECTED = [
   'src/components/subpath.ts:1 doc-components-not-lib',
   'src/components/types.ts:3 doc-no-fetch-in-components',
   'src/legacy.ts:1 doc-web-not-mcds',
+  'src/legacy.ts:1 doc-web-not-mcds-package',
   'src/legacy.ts:2 doc-web-not-mcds',
+  'src/legacy.ts:2 doc-web-not-mcds-package',
   'src/legacy.ts:3 doc-web-not-mcds',
+  'src/legacy.ts:3 doc-web-not-mcds-package',
   'src/legacy.ts:3 doc-web-not-primitives',
   'src/ui/button.test.tsx:1 doc-freeze-ui',
   'src/ui/button.tsx:1 doc-freeze-ui',
