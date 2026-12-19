@@ -178,3 +178,35 @@ export function resolveImportTarget(
   const base = `${owner.dir}${specifier.slice(owner.name.length)}`;
   return fileFor(base) ?? written ?? base;
 }
+
+/**
+ * The package name an import that resolved to `target` stands for, whatever its spelling (a relative path, an alias):
+ * the bare name for the package's entry or directory, else the name and the path inside the package, without a
+ * `.ts` or `.js` style extension or `/index`. Null when `target` is in no workspace package, or in the one `fromPath`
+ * belongs to; each path belongs to the deepest package holding it.
+ */
+export function packageSpecifierOf(
+  fromPath: string,
+  target: string,
+  packages: readonly WorkspacePackage[],
+): string | null {
+  const ownerOf = (file: string): WorkspacePackage | undefined => {
+    let owner: WorkspacePackage | undefined;
+    for (const candidate of packages) {
+      if (
+        file.startsWith(`${candidate.dir}/`) &&
+        candidate.dir.length > (owner?.dir.length ?? -1)
+      ) {
+        owner = candidate;
+      }
+    }
+    return owner;
+  };
+  const owner = ownerOf(target);
+  if (owner === undefined || owner === ownerOf(fromPath)) return null;
+  const inside = target
+    .slice(owner.dir.length + 1)
+    .replace(/\.[cm]?[jt]sx?$/, '')
+    .replace(/(^|\/)index$/, '');
+  return target === owner.entry || inside === '' ? owner.name : `${owner.name}/${inside}`;
+}
