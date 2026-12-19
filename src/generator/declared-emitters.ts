@@ -176,12 +176,13 @@ function makeDeclaredRule(spec) {
       }
       if (spec.template === 'forbid-usage') return declaredUsageVisitors(context, spec.usage);
       const aliases = aliasesFor(rootFile, resolution.configs);
+      const forbidsPackage = (specifier, names) =>
+        packages.some((target) => target.name.test(specifier) && takesForbidden(names, target));
       return declaredImportVisitors((node, specifier, names) => {
-        if (packages.some((target) => target.name.test(specifier) && takesForbidden(names, target))) {
+        if (forbidsPackage(specifier, names)) {
           context.report({ node, messageId: 'forbidden' });
           return;
         }
-        if (targets.length === 0) return;
         const target = resolveImportTarget(
           rootFile,
           specifier,
@@ -190,7 +191,9 @@ function makeDeclaredRule(spec) {
           resolution.scopes,
           fileFor,
         );
-        if (target !== null && targets.some((pattern) => pattern.test(target))) {
+        if (target === null) return;
+        const named = packageSpecifierOf(rootFile, target, resolution.packages);
+        if ((named !== null && forbidsPackage(named, names)) || targets.some((pattern) => pattern.test(target))) {
           context.report({ node, messageId: 'forbidden' });
         }
       });

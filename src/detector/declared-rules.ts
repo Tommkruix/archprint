@@ -17,6 +17,7 @@ import { layerAliases } from './layer-detector.js';
 import {
   type LayerAlias,
   type PackageScope,
+  packageSpecifierOf,
   resolveImportTarget,
   type WorkspacePackage,
 } from './layer-paths.js';
@@ -53,6 +54,8 @@ export interface DeclaredCodebase {
   files: readonly CodebaseFile[];
   /** The repo-relative module an import in `file` names, first hop; null for a package outside the repo. */
   targetOf(file: CodebaseFile, specifier: string): string | null;
+  /** The workspace package name an import in `file` that resolved to `target` stands for (see packageSpecifierOf). */
+  packageSpecifierOf(file: CodebaseFile, target: string): string | null;
 }
 
 /** A break of a rule, by the file's path in the directory measured. */
@@ -201,6 +204,7 @@ export function loadCodebase(root: string, dir: string = root): DeclaredCodebase
         scopes,
         fileFor,
       ),
+    packageSpecifierOf: (file, target) => packageSpecifierOf(file.path, target, packages),
   };
 }
 
@@ -223,18 +227,20 @@ function importViolations(
     /* v8 ignore next -- defensive: an unreadable file has no imports */
     return [];
   }
+  const forbidsPackage = (specifier: string, names: string[] | null): boolean =>
+    rule.packages.some(
+      (target) => matchesGlob(specifier, target.name) && takesForbiddenName(names, target),
+    );
   return imports
     .filter((imp) => {
-      if (
-        rule.packages.some(
-          (target) =>
-            matchesGlob(imp.specifier, target.name) && takesForbiddenName(imp.names, target),
-        )
-      ) {
-        return true;
-      }
-      const resolved = rule.targets.length === 0 ? null : codebase.targetOf(file, imp.specifier);
-      return resolved !== null && rule.targets.some((glob) => matchesGlob(resolved, glob));
+      if (forbidsPackage(imp.specifier, imp.names)) return true;
+      const resolved = codebase.targetOf(file, imp.specifier);
+      if (resolved === null) return false;
+      const named = codebase.packageSpecifierOf(file, resolved);
+      return (
+        (named !== null && forbidsPackage(named, imp.names)) ||
+        rule.targets.some((glob) => matchesGlob(resolved, glob))
+      );
     })
     .map((imp) => ({ file: file.local, line: imp.line, subject: imp.specifier }));
 }

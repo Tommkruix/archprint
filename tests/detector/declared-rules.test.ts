@@ -300,3 +300,96 @@ describe('measureDeclared: Next.js route groups', () => {
     ]);
   });
 });
+
+/** A features package reaching a tRPC package by name, by relative path and by its root entry, as cal.com does. */
+const PACKAGE_SPELLINGS: Record<string, string> = {
+  'package.json': JSON.stringify({
+    name: 'root',
+    private: true,
+    workspaces: ['packages/*', 'packages/trpc/plugins/*'],
+  }),
+  'packages/trpc/package.json': JSON.stringify({ name: '@calcom/trpc', main: './index.ts' }),
+  'packages/trpc/index.ts': "export { getBookings } from './server/routers/get.handler';\n",
+  'packages/trpc/server/routers/get.handler.ts': 'export const getBookings = 1;\n',
+  'packages/trpc/server/index.ts': "export { getBookings } from './routers/get.handler';\n",
+  'packages/trpc/plugins/audit/package.json': JSON.stringify({ name: '@calcom/trpc-audit' }),
+  'packages/trpc/plugins/audit/log.ts':
+    "import { getBookings } from '../../server/routers/get.handler';\nexport const f = getBookings;\n",
+  'packages/features/package.json': JSON.stringify({ name: '@calcom/features' }),
+  'packages/features/tsconfig.json': JSON.stringify({
+    compilerOptions: { baseUrl: '.', paths: { '~trpc/*': ['../trpc/*'] } },
+  }),
+  'packages/features/by-alias.ts':
+    "import { getBookings } from '~trpc/server/routers/get.handler';\nexport const g = getBookings;\n",
+  'packages/features/by-name.ts':
+    "import { getBookings } from '@calcom/trpc/server/routers/get.handler';\nexport const a = getBookings;\n",
+  'packages/features/by-path.ts':
+    "import { getBookings } from '../trpc/server/routers/get.handler';\nexport const b = getBookings;\n",
+  'packages/features/by-folder.ts':
+    "import { getBookings } from '../trpc/server';\nexport const e = getBookings;\n",
+  'packages/features/nested/by-entry.ts':
+    "import { getBookings } from '../../trpc';\nexport const c = getBookings;\n",
+  'packages/features/type-only.ts':
+    "import type { getBookings } from '../trpc/server/routers/get.handler';\nexport type D = typeof getBookings;\n",
+};
+
+describe('measureDeclared: a package named in any spelling', () => {
+  let measure: (rule: DeclaredDefinition) => DeclaredMeasure;
+  let root: string;
+  beforeAll(() => {
+    root = mkdtempSync(path.join(tmpdir(), 'archprint-declared-spellings-'));
+    writeTree(root, PACKAGE_SPELLINGS);
+    const codebase = loadCodebase(root);
+    measure = (rule) => measureDeclared(codebase, [rule])[0]!;
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  const forbid = (name: string, files = ['packages/features/**']): DeclaredDefinition => ({
+    template: 'forbid-import',
+    files,
+    except: [],
+    targets: [],
+    packages: [{ name }],
+  });
+  const brokenBy = (result: DeclaredMeasure): string[] =>
+    result.violations.map((violation) => `${violation.file} ${violation.subject}`);
+
+  it('counts a relative path into a workspace package as the package name it stands for', () => {
+    expect(brokenBy(measure(forbid('@calcom/trpc/server/routers/get.handler')))).toEqual([
+      'packages/features/by-alias.ts ~trpc/server/routers/get.handler',
+      'packages/features/by-name.ts @calcom/trpc/server/routers/get.handler',
+      'packages/features/by-path.ts ../trpc/server/routers/get.handler',
+    ]);
+  });
+
+  it('counts a package nested in another package folder as a package of its own', () => {
+    expect(brokenBy(measure(forbid('@calcom/trpc/**', ['packages/trpc/plugins/**'])))).toEqual([
+      'packages/trpc/plugins/audit/log.ts ../../server/routers/get.handler',
+    ]);
+  });
+
+  it('counts a relative path to a folder index as the folder subpath', () => {
+    expect(brokenBy(measure(forbid('@calcom/trpc/server')))).toEqual([
+      'packages/features/by-folder.ts ../trpc/server',
+    ]);
+  });
+
+  it('counts a relative path to the package entry as the bare package name', () => {
+    expect(brokenBy(measure(forbid('@calcom/trpc')))).toEqual([
+      'packages/features/nested/by-entry.ts ../../trpc',
+    ]);
+  });
+
+  it('leaves a package importing its own files by relative path alone', () => {
+    const ownFiles = {
+      ...forbid('@calcom/trpc/**', ['packages/trpc/**']),
+      except: ['packages/trpc/plugins/**'],
+    };
+    expect(measure(ownFiles).scope).toEqual([
+      'packages/trpc/index.ts',
+      'packages/trpc/server/index.ts',
+      'packages/trpc/server/routers/get.handler.ts',
+    ]);
+    expect(brokenBy(measure(ownFiles))).toEqual([]);
+  });
+});
